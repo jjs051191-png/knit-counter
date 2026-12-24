@@ -27,14 +27,16 @@
       font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
       background: var(--ivory);
       color: var(--ink);
-      padding: env(safe-area-inset-top) 16px calc(28px + env(safe-area-inset-bottom));
+      /* 상단 상태바와 겹치지 않도록 살짝 아래로 내림 */
+      padding: calc(env(safe-area-inset-top) + 26px) 16px calc(32px + env(safe-area-inset-bottom));
+      -webkit-font-smoothing: antialiased;
     }
     .app { max-width: 920px; margin: 0 auto; }
     header {
       display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
-      padding: 14px 0 18px;
+      padding: 12px 0 18px;
     }
-    h1 { margin: 0; font-size: 1.35rem; color: var(--navy); }
+    h1 { margin: 0; font-size: 1.4rem; color: var(--navy); letter-spacing: -0.02em; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     select, input, textarea, button {
       font: inherit; border-radius: 12px; border: 1px solid var(--line);
@@ -61,7 +63,7 @@
     }
     .big-btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; margin-top: 16px; }
     .big-btns button { min-height: 76px; font-size: 1.5rem; border-radius: 16px; }
-    .sub-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .sub-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
     .progress-wrap { margin-top: 14px; }
     .progress-bar { height: 10px; background: #e8ece9; border-radius: 999px; overflow: hidden; margin-top: 6px; }
     .progress-fill { height: 100%; background: var(--sage); width: 0%; transition: width 0.2s; }
@@ -131,7 +133,13 @@
           <div class="sub-actions">
             <button class="ghost" id="undoBtn">되돌리기</button>
             <button class="ghost" id="wakeLockBtn">화면 꺼짐 방지: 끔</button>
-            <button class="ghost" id="soundBtn">소리: 켜짐</button>
+            <select id="soundSelect" aria-label="소리 선택">
+              <option value="pop">소리: 뽕 (물방울)</option>
+              <option value="coin">소리: 띠링 (코인)</option>
+              <option value="click">소리: 찰칵 (스위치)</option>
+              <option value="meow">소리: 냥 (귀여운 톤)</option>
+              <option value="off">소리: 무음</option>
+            </select>
           </div>
         </section>
 
@@ -172,8 +180,9 @@
 
   <script>
     const STORAGE_KEY = 'knit_pwa_state_v1';
+    const SOUND_KEY = 'knit_pwa_sound_v1';
     let wakeLock = null;
-    let soundEnabled = true;
+    let audioCtx = null;
 
     function createDefaultProject(name = '첫 번째 뜨개 작품') {
       return {
@@ -191,6 +200,13 @@
     }
 
     let state = loadState();
+    const soundSelect = document.getElementById('soundSelect');
+    soundSelect.value = localStorage.getItem(SOUND_KEY) || 'pop';
+
+    soundSelect.addEventListener('change', () => {
+      localStorage.setItem(SOUND_KEY, soundSelect.value);
+      playSound('plus'); // 선택하자마자 미리듣기
+    });
 
     function loadState() {
       try {
@@ -216,19 +232,68 @@
       return state.projects.find((p) => p.id === state.activeId) || state.projects[0];
     }
 
-    function playTick() {
-      if (!soundEnabled) return;
-      try {
+    function getAudioCtx() {
+      if (!audioCtx) {
         const Ctx = window.AudioContext || window.webkitAudioContext;
-        const ctx = new Ctx();
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playSound(direction = 'plus') {
+      const mode = soundSelect.value;
+      if (mode === 'off') return;
+      try {
+        const ctx = getAudioCtx();
+        const now = ctx.currentTime;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.frequency.value = 520;
-        gain.gain.value = 0.04;
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.05);
+
+        if (mode === 'pop') {
+          // 물방울 뽕 소리
+          osc.type = 'sine';
+          const startFreq = direction === 'plus' ? 260 : 420;
+          const endFreq = direction === 'plus' ? 680 : 190;
+          osc.frequency.setValueAtTime(startFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.09);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } else if (mode === 'coin') {
+          // 레트로 게임 코인 띠링 소리
+          osc.type = 'square';
+          const f1 = direction === 'plus' ? 987 : 659;
+          const f2 = direction === 'plus' ? 1318 : 493;
+          osc.frequency.setValueAtTime(f1, now);
+          osc.frequency.setValueAtTime(f2, now + 0.06);
+          gain.gain.setValueAtTime(0.05, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.start(now);
+          osc.stop(now + 0.23);
+        } else if (mode === 'click') {
+          // 경쾌한 기계식 스위치 찰칵 소리
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(direction === 'plus' ? 1200 : 750, now);
+          osc.frequency.exponentialRampToValueAtTime(140, now + 0.035);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+          osc.start(now);
+          osc.stop(now + 0.045);
+        } else if (mode === 'meow') {
+          // 귀여운 고양이 느낌의 부드러운 상승-하강 톤
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(direction === 'plus' ? 860 : 620, now + 0.07);
+          osc.frequency.exponentialRampToValueAtTime(direction === 'plus' ? 580 : 380, now + 0.16);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        }
       } catch (_) {}
     }
 
@@ -317,7 +382,7 @@
       const totalSteps = Math.max(0, (r.completed * len) + r.current + delta);
       r.completed = Math.floor(totalSteps / len);
       r.current = totalSteps % len;
-      playTick();
+      playSound(delta > 0 ? 'plus' : 'minus');
       render();
     };
 
@@ -349,7 +414,7 @@
       snapshot(p);
       p.totalRows += 1;
       syncRepeatsOnTotalDelta(p, 1);
-      playTick();
+      playSound('plus');
       render();
     });
 
@@ -359,7 +424,7 @@
       snapshot(p);
       p.totalRows -= 1;
       syncRepeatsOnTotalDelta(p, -1);
-      playTick();
+      playSound('minus');
       render();
     });
 
@@ -442,11 +507,6 @@
       state.projects = state.projects.filter((item) => item.id !== p.id);
       state.activeId = state.projects[0].id;
       render();
-    });
-
-    document.getElementById('soundBtn').addEventListener('click', (e) => {
-      soundEnabled = !soundEnabled;
-      e.target.textContent = soundEnabled ? '소리: 켜짐' : '소리: 꺼짐';
     });
 
     document.getElementById('wakeLockBtn').addEventListener('click', async (e) => {
