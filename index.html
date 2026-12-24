@@ -8,6 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="뜨개카운터" />
   <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
   <title>뜨개 단수 카운터</title>
   <style>
     :root {
@@ -27,7 +29,6 @@
       font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
       background: var(--ivory);
       color: var(--ink);
-      /* 상단 상태바와 겹치지 않도록 살짝 아래로 내림 */
       padding: calc(env(safe-area-inset-top) + 26px) 16px calc(32px + env(safe-area-inset-bottom));
       -webkit-font-smoothing: antialiased;
     }
@@ -174,6 +175,16 @@
           <div class="status-note">실 종류, 색상, 바늘 호수, 사이즈, 진행 상황</div>
           <textarea id="projectMemo" placeholder="예: 메리노 울 100%, 4.5mm 대바늘, 소매 분리 전"></textarea>
         </section>
+
+        <section class="card">
+          <h2 style="margin:0 0 8px; font-size:1.1rem; color:var(--navy);">데이터 백업 / 불러오기</h2>
+          <div class="status-note">기기 변경이나 데이터 삭제에 대비해 파일(.json)로 저장해 두세요.</div>
+          <div class="sub-actions">
+            <button class="secondary" id="exportBtn">백업 파일 저장</button>
+            <button class="ghost" id="importBtn">백업 불러오기</button>
+            <input type="file" id="importFile" accept=".json,application/json" style="display:none;" />
+          </div>
+        </section>
       </div>
     </div>
   </div>
@@ -205,7 +216,7 @@
 
     soundSelect.addEventListener('change', () => {
       localStorage.setItem(SOUND_KEY, soundSelect.value);
-      playSound('plus'); // 선택하자마자 미리듣기
+      playSound('plus');
     });
 
     function loadState() {
@@ -253,29 +264,22 @@
         gain.connect(ctx.destination);
 
         if (mode === 'pop') {
-          // 물방울 뽕 소리
           osc.type = 'sine';
-          const startFreq = direction === 'plus' ? 260 : 420;
-          const endFreq = direction === 'plus' ? 680 : 190;
-          osc.frequency.setValueAtTime(startFreq, now);
-          osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.09);
+          osc.frequency.setValueAtTime(direction === 'plus' ? 260 : 420, now);
+          osc.frequency.exponentialRampToValueAtTime(direction === 'plus' ? 680 : 190, now + 0.09);
           gain.gain.setValueAtTime(0.14, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
           osc.start(now);
           osc.stop(now + 0.12);
         } else if (mode === 'coin') {
-          // 레트로 게임 코인 띠링 소리
           osc.type = 'square';
-          const f1 = direction === 'plus' ? 987 : 659;
-          const f2 = direction === 'plus' ? 1318 : 493;
-          osc.frequency.setValueAtTime(f1, now);
-          osc.frequency.setValueAtTime(f2, now + 0.06);
+          osc.frequency.setValueAtTime(direction === 'plus' ? 987 : 659, now);
+          osc.frequency.setValueAtTime(direction === 'plus' ? 1318 : 493, now + 0.06);
           gain.gain.setValueAtTime(0.05, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
           osc.start(now);
           osc.stop(now + 0.23);
         } else if (mode === 'click') {
-          // 경쾌한 기계식 스위치 찰칵 소리
           osc.type = 'triangle';
           osc.frequency.setValueAtTime(direction === 'plus' ? 1200 : 750, now);
           osc.frequency.exponentialRampToValueAtTime(140, now + 0.035);
@@ -284,7 +288,6 @@
           osc.start(now);
           osc.stop(now + 0.045);
         } else if (mode === 'meow') {
-          // 귀여운 고양이 느낌의 부드러운 상승-하강 톤
           osc.type = 'sine';
           osc.frequency.setValueAtTime(520, now);
           osc.frequency.exponentialRampToValueAtTime(direction === 'plus' ? 860 : 620, now + 0.07);
@@ -507,6 +510,47 @@
       state.projects = state.projects.filter((item) => item.id !== p.id);
       state.activeId = state.projects[0].id;
       render();
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `knit-counter-backup-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('importBtn').addEventListener('click', () => {
+      document.getElementById('importFile').click();
+    });
+
+    document.getElementById('importFile').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!parsed || !Array.isArray(parsed.projects) || !parsed.projects.length) {
+            alert('올바른 뜨개 백업 파일(.json)이 아닙니다.');
+            return;
+          }
+          if (!confirm('현재 저장된 프로젝트를 백업 파일 내용으로 덮어쓸까요?')) return;
+          state = parsed;
+          render();
+          alert('백업 데이터를 성공적으로 불러왔습니다.');
+        } catch (_) {
+          alert('파일을 읽는 중 오류가 발생했습니다.');
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
     });
 
     document.getElementById('wakeLockBtn').addEventListener('click', async (e) => {
