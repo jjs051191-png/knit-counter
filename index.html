@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e2d3b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="뜨개카운터" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>뜨개 단수 카운터</title>
+  <style>
+    :root {
+      --navy: #1e2d3b;
+      --ivory: #f6f3ed;
+      --card: #ffffff;
+      --sage: #4f6d5d;
+      --sage-soft: #e6efe9;
+      --ink: #1b242c;
+      --muted: #657380;
+      --line: #dfe5e2;
+      --danger: #b54b4b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      background: var(--ivory);
+      color: var(--ink);
+      padding: env(safe-area-inset-top) 16px calc(28px + env(safe-area-inset-bottom));
+    }
+    .app { max-width: 920px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      padding: 14px 0 18px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; color: var(--navy); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, input, textarea, button {
+      font: inherit; border-radius: 12px; border: 1px solid var(--line);
+    }
+    select, input, textarea { background: #fff; color: var(--ink); padding: 10px 12px; }
+    button {
+      cursor: pointer; padding: 10px 14px; font-weight: 600;
+      background: var(--navy); color: #fff; border: none; min-height: 44px;
+    }
+    button.secondary { background: var(--sage-soft); color: var(--sage); }
+    button.ghost { background: #fff; color: var(--navy); border: 1px solid var(--line); }
+    button.danger { background: #fbeaea; color: var(--danger); }
+    .grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 14px; }
+    @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px;
+      margin-bottom: 14px;
+    }
+    .row-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .row-num { font-size: 3.4rem; font-weight: 800; color: var(--navy); line-height: 1; }
+    .badge {
+      display: inline-block; padding: 6px 12px; border-radius: 999px;
+      background: var(--sage-soft); color: var(--sage); font-weight: 700; font-size: 0.9rem;
+    }
+    .big-btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; margin-top: 16px; }
+    .big-btns button { min-height: 76px; font-size: 1.5rem; border-radius: 16px; }
+    .sub-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .progress-wrap { margin-top: 14px; }
+    .progress-bar { height: 10px; background: #e8ece9; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .progress-fill { height: 100%; background: var(--sage); width: 0%; transition: width 0.2s; }
+    .repeat-item {
+      border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px;
+      background: #fcfbf8;
+    }
+    .repeat-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .repeat-btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .repeat-btns button { min-height: 46px; flex: 1; }
+    .note-box {
+      padding: 12px; border-radius: 12px; background: var(--sage-soft); color: var(--navy);
+      margin-bottom: 10px; font-weight: 600;
+    }
+    .list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .list-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+    }
+    .inline-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .inline-form input { flex: 1; min-width: 110px; }
+    textarea { width: 100%; min-height: 110px; resize: vertical; margin-top: 8px; }
+    .status-note { font-size: 0.85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>뜨개 단수 카운터</h1>
+        <div class="status-note" id="saveStatus">자동 저장 활성화됨</div>
+      </div>
+      <div class="controls">
+        <select id="projectSelect" aria-label="프로젝트 선택"></select>
+        <button class="secondary" id="addProjectBtn">새 프로젝트</button>
+        <button class="ghost" id="renameProjectBtn">이름 수정</button>
+        <button class="danger" id="deleteProjectBtn">삭제</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div>
+        <section class="card">
+          <div class="row-main">
+            <div>
+              <div class="status-note">전체 단수</div>
+              <div class="row-num" id="totalRows">0</div>
+            </div>
+            <div style="text-align:right;">
+              <span class="badge" id="sideBadge">시작 전</span>
+              <div class="status-note" style="margin-top:8px;">
+                목표: <input type="number" id="targetRows" min="0" style="width:92px; padding:6px 8px;" /> 단
+              </div>
+            </div>
+          </div>
+
+          <div class="progress-wrap">
+            <div class="status-note" id="progressText">목표 단수를 설정해 보세요</div>
+            <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+          </div>
+
+          <div class="big-btns">
+            <button class="ghost" id="minusRowBtn">-1 단</button>
+            <button id="plusRowBtn">+1 단</button>
+          </div>
+
+          <div class="sub-actions">
+            <button class="ghost" id="undoBtn">되돌리기</button>
+            <button class="ghost" id="wakeLockBtn">화면 꺼짐 방지: 끔</button>
+            <button class="ghost" id="soundBtn">소리: 켜짐</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="row-main">
+            <h2 style="margin:0; font-size:1.1rem; color:var(--navy);">반복단 카운터</h2>
+            <span class="status-note">개별 조작은 전체 단수에 영향 없음</span>
+          </div>
+          <div class="inline-form">
+            <input type="text" id="repeatName" placeholder="구간 이름 (예: 레이스 무늬)" />
+            <input type="number" id="repeatLen" placeholder="반복 단수" min="1" style="max-width:110px;" />
+            <button class="secondary" id="addRepeatBtn">추가</button>
+          </div>
+          <div id="repeatList"></div>
+        </section>
+      </div>
+
+      <div>
+        <section class="card">
+          <h2 style="margin:0 0 8px; font-size:1.1rem; color:var(--navy);">현재 단 패턴 메모</h2>
+          <div class="note-box" id="currentPatternBox">현재 단에 등록된 패턴 메모가 없습니다.</div>
+          <div class="inline-form">
+            <input type="number" id="patternRow" placeholder="단수" min="1" style="max-width:84px;" />
+            <input type="text" id="patternText" placeholder="예: 겉뜨기 2코 후 1코 늘리기" />
+            <button class="secondary" id="savePatternBtn">저장</button>
+          </div>
+          <div class="list" id="patternList"></div>
+        </section>
+
+        <section class="card">
+          <h2 style="margin:0 0 8px; font-size:1.1rem; color:var(--navy);">작품 메모</h2>
+          <div class="status-note">실 종류, 색상, 바늘 호수, 사이즈, 진행 상황</div>
+          <textarea id="projectMemo" placeholder="예: 메리노 울 100%, 4.5mm 대바늘, 소매 분리 전"></textarea>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'knit_pwa_state_v1';
+    let wakeLock = null;
+    let soundEnabled = true;
+
+    function createDefaultProject(name = '첫 번째 뜨개 작품') {
+      return {
+        id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        name,
+        totalRows: 0,
+        targetRows: 0,
+        memo: '',
+        patterns: {},
+        repeats: [
+          { id: 'r_' + Math.random().toString(36).slice(2, 7), name: '4단 반복', length: 4, current: 0, completed: 0 }
+        ],
+        history: []
+      };
+    }
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.projects) && parsed.projects.length) return parsed;
+        }
+      } catch (_) {}
+      const p = createDefaultProject();
+      return { activeId: p.id, projects: [p] };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const el = document.getElementById('saveStatus');
+      if (el) {
+        el.textContent = '자동 저장됨 (' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ')';
+      }
+    }
+
+    function getActive() {
+      return state.projects.find((p) => p.id === state.activeId) || state.projects[0];
+    }
+
+    function playTick() {
+      if (!soundEnabled) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new Ctx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 520;
+        gain.gain.value = 0.04;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.05);
+      } catch (_) {}
+    }
+
+    function snapshot(p) {
+      p.history.push({
+        totalRows: p.totalRows,
+        repeats: p.repeats.map((r) => ({ ...r }))
+      });
+      if (p.history.length > 30) p.history.shift();
+    }
+
+    function syncRepeatsOnTotalDelta(p, delta) {
+      p.repeats.forEach((r) => {
+        const len = Math.max(1, Number(r.length) || 1);
+        const totalSteps = Math.max(0, (r.completed * len) + r.current + delta);
+        r.completed = Math.floor(totalSteps / len);
+        r.current = totalSteps % len;
+      });
+    }
+
+    function render() {
+      const p = getActive();
+      const select = document.getElementById('projectSelect');
+      select.innerHTML = state.projects.map((proj) =>
+        `<option value="${proj.id}" ${proj.id === p.id ? 'selected' : ''}>${escapeHtml(proj.name)}</option>`
+      ).join('');
+
+      document.getElementById('totalRows').textContent = p.totalRows;
+      document.getElementById('targetRows').value = p.targetRows || '';
+      const isRightSide = p.totalRows % 2 === 1;
+      const sideBadge = document.getElementById('sideBadge');
+      sideBadge.textContent = p.totalRows === 0 ? '시작 전' : (isRightSide ? '겉면 (RS)' : '안면 (WS)');
+
+      const target = Number(p.targetRows) || 0;
+      const pct = target > 0 ? Math.min(100, Math.round((p.totalRows / target) * 100)) : 0;
+      document.getElementById('progressText').textContent = target > 0
+        ? `진행률 ${pct}% (${p.totalRows} / ${target}단)`
+        : '목표 단수를 설정해 보세요';
+      document.getElementById('progressFill').style.width = pct + '%';
+
+      const repeatList = document.getElementById('repeatList');
+      repeatList.innerHTML = p.repeats.length ? p.repeats.map((r) => `
+        <div class="repeat-item">
+          <div class="repeat-top">
+            <strong>${escapeHtml(r.name)} (${r.length}단 반복)</strong>
+            <span class="badge">${r.completed}회 완료 · ${r.current}단 진행</span>
+          </div>
+          <div class="repeat-btns">
+            <button class="ghost" onclick="stepRepeat('${r.id}', -1)">-1</button>
+            <button class="secondary" onclick="stepRepeat('${r.id}', 1)">+1</button>
+            <button class="ghost" onclick="resetRepeat('${r.id}')">초기화</button>
+            <button class="danger" onclick="deleteRepeat('${r.id}')">삭제</button>
+          </div>
+        </div>
+      `).join('') : '<div class="status-note" style="margin-top:10px;">등록된 반복 구간이 없습니다.</div>';
+
+      const nextRow = p.totalRows + 1;
+      const curPattern = p.patterns[String(nextRow)] || p.patterns[String(p.totalRows)];
+      document.getElementById('currentPatternBox').textContent =
+        curPattern ? `${nextRow}단 예정 메모: ${curPattern}` : '현재 단에 등록된 패턴 메모가 없습니다.';
+
+      const patternRows = Object.keys(p.patterns).sort((a, b) => Number(a) - Number(b));
+      document.getElementById('patternList').innerHTML = patternRows.map((rowKey) => `
+        <div class="list-item">
+          <div><strong>${rowKey}단</strong>: ${escapeHtml(p.patterns[rowKey])}</div>
+          <button class="danger" style="min-height:36px; padding:6px 10px;" onclick="deletePattern('${rowKey}')">삭제</button>
+        </div>
+      `).join('');
+
+      document.getElementById('projectMemo').value = p.memo || '';
+      saveState();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    window.stepRepeat = function(id, delta) {
+      const p = getActive();
+      const r = p.repeats.find((item) => item.id === id);
+      if (!r) return;
+      snapshot(p);
+      const len = Math.max(1, Number(r.length) || 1);
+      const totalSteps = Math.max(0, (r.completed * len) + r.current + delta);
+      r.completed = Math.floor(totalSteps / len);
+      r.current = totalSteps % len;
+      playTick();
+      render();
+    };
+
+    window.resetRepeat = function(id) {
+      const p = getActive();
+      const r = p.repeats.find((item) => item.id === id);
+      if (!r) return;
+      snapshot(p);
+      r.current = 0;
+      r.completed = 0;
+      render();
+    };
+
+    window.deleteRepeat = function(id) {
+      const p = getActive();
+      snapshot(p);
+      p.repeats = p.repeats.filter((item) => item.id !== id);
+      render();
+    };
+
+    window.deletePattern = function(rowKey) {
+      const p = getActive();
+      delete p.patterns[rowKey];
+      render();
+    };
+
+    document.getElementById('plusRowBtn').addEventListener('click', () => {
+      const p = getActive();
+      snapshot(p);
+      p.totalRows += 1;
+      syncRepeatsOnTotalDelta(p, 1);
+      playTick();
+      render();
+    });
+
+    document.getElementById('minusRowBtn').addEventListener('click', () => {
+      const p = getActive();
+      if (p.totalRows <= 0) return;
+      snapshot(p);
+      p.totalRows -= 1;
+      syncRepeatsOnTotalDelta(p, -1);
+      playTick();
+      render();
+    });
+
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      const p = getActive();
+      const prev = p.history.pop();
+      if (!prev) return;
+      p.totalRows = prev.totalRows;
+      p.repeats = prev.repeats;
+      render();
+    });
+
+    document.getElementById('targetRows').addEventListener('change', (e) => {
+      const p = getActive();
+      p.targetRows = Math.max(0, Number(e.target.value) || 0);
+      render();
+    });
+
+    document.getElementById('addRepeatBtn').addEventListener('click', () => {
+      const nameInput = document.getElementById('repeatName');
+      const lenInput = document.getElementById('repeatLen');
+      const name = nameInput.value.trim();
+      const length = Math.max(1, Number(lenInput.value) || 0);
+      if (!name || !length) return;
+      const p = getActive();
+      snapshot(p);
+      p.repeats.push({ id: 'r_' + Date.now(), name, length, current: 0, completed: 0 });
+      nameInput.value = '';
+      lenInput.value = '';
+      render();
+    });
+
+    document.getElementById('savePatternBtn').addEventListener('click', () => {
+      const rowInput = document.getElementById('patternRow');
+      const textInput = document.getElementById('patternText');
+      const row = Number(rowInput.value);
+      const text = textInput.value.trim();
+      if (!row || !text) return;
+      const p = getActive();
+      p.patterns[String(row)] = text;
+      rowInput.value = '';
+      textInput.value = '';
+      render();
+    });
+
+    document.getElementById('projectMemo').addEventListener('input', (e) => {
+      getActive().memo = e.target.value;
+      saveState();
+    });
+
+    document.getElementById('projectSelect').addEventListener('change', (e) => {
+      state.activeId = e.target.value;
+      render();
+    });
+
+    document.getElementById('addProjectBtn').addEventListener('click', () => {
+      const name = prompt('새 프로젝트 이름을 입력하세요:');
+      if (!name || !name.trim()) return;
+      const p = createDefaultProject(name.trim());
+      state.projects.push(p);
+      state.activeId = p.id;
+      render();
+    });
+
+    document.getElementById('renameProjectBtn').addEventListener('click', () => {
+      const p = getActive();
+      const name = prompt('수정할 프로젝트 이름:', p.name);
+      if (!name || !name.trim()) return;
+      p.name = name.trim();
+      render();
+    });
+
+    document.getElementById('deleteProjectBtn').addEventListener('click', () => {
+      if (state.projects.length <= 1) {
+        alert('최소 1개 이상의 프로젝트가 필요합니다.');
+        return;
+      }
+      const p = getActive();
+      if (!confirm(`"${p.name}" 프로젝트를 삭제할까요?`)) return;
+      state.projects = state.projects.filter((item) => item.id !== p.id);
+      state.activeId = state.projects[0].id;
+      render();
+    });
+
+    document.getElementById('soundBtn').addEventListener('click', (e) => {
+      soundEnabled = !soundEnabled;
+      e.target.textContent = soundEnabled ? '소리: 켜짐' : '소리: 꺼짐';
+    });
+
+    document.getElementById('wakeLockBtn').addEventListener('click', async (e) => {
+      if (!('wakeLock' in navigator)) {
+        alert('이 브라우저는 화면 꺼짐 방지 기능을 지원하지 않습니다.');
+        return;
+      }
+      try {
+        if (!wakeLock) {
+          wakeLock = await navigator.wakeLock.request('screen');
+          e.target.textContent = '화면 꺼짐 방지: 켜짐';
+          wakeLock.addEventListener('release', () => {
+            wakeLock = null;
+            e.target.textContent = '화면 꺼짐 방지: 끔';
+          });
+        } else {
+          await wakeLock.release();
+          wakeLock = null;
+        }
+      } catch (_) {
+        alert('화면 꺼짐 방지를 켤 수 없었습니다.');
+      }
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    render();
+  </script>
+</body>
+</html>
