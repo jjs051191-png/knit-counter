@@ -2,7 +2,8 @@ const CACHE_NAME = 'knit-counter-v2';
 const ASSETS = [
   './',
   './index.html',
-  './manifest.json'
+  './manifest.json',
+  './icon.svg'
 ];
 
 self.addEventListener('install', (event) => {
