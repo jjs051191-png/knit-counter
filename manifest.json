@@ -1,0 +1,9 @@
+{
+  "name": "뜨개 단수 카운터",
+  "short_name": "뜨개카운터",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f3ed",
+  "theme_color": "#1e2d3b"
+}
